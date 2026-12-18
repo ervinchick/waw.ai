@@ -4,7 +4,7 @@
    • Свои картинки и иконки: stale-while-revalidate.
    • CDN-библиотеки и шрифты: stale-while-revalidate.
    • Supabase, Worker и любые другие API — НИКОГДА не кэшируются. */
-const VERSION = "waw-20261218-2";
+const VERSION = "waw-20261218-3";
 const STATIC_CACHE = VERSION + "-static";
 const CDN_CACHE = VERSION + "-cdn";
 const CDN_HOSTS = new Set([
