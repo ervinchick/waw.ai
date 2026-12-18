@@ -15,7 +15,7 @@
 
   const HANDLE_RE = /^[a-z0-9_]{3,20}$/;
   // ключи state.settings, которые лежат в profiles.settings (jsonb)
-  const SETTINGS_KEYS = ["theme", "reasoningDefault", "roleplayDefault", "model", "streamingEnabled"];
+  const SETTINGS_KEYS = ["theme", "reasoningDefault", "proDefault", "roleplayDefault", "model", "streamingEnabled"];
   const ACCENTS = ["violet", "magenta", "indigo", "pine", "cosmic", "rose"];
   const SYNC_VERSION = 1;
 
