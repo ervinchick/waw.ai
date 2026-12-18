@@ -1,0 +1,211 @@
+/* ===========================================================
+   WAW — SILK
+   Дополнительный слой анимаций поверх ONYX.
+   Только transform / opacity / grid-template-rows.
+   Подключается последним; prefers-reduced-motion всё отключает.
+   =========================================================== */
+
+/* ---------- 1. Появление сообщений ---------- */
+@keyframes silk-model-in{
+  from{ opacity:0; transform: translateY(14px); filter: blur(3px); }
+  to{ opacity:1; transform:none; filter: blur(0); }
+}
+@keyframes silk-user-in{
+  from{ opacity:0; transform: translateY(10px) scale(.96); }
+  to{ opacity:1; transform:none; }
+}
+.msg.model{ animation: silk-model-in .5s var(--spring-soft) both; }
+.msg.user{ animation: silk-user-in .42s var(--spring) both; }
+.msg.msg-static{ animation:none !important; }
+
+/* ---------- 2. «Ходы»: плавное раскрытие и детали ---------- */
+.thoughts-body{
+  display:grid;
+  grid-template-rows:1fr;
+  padding:0;
+  border-top:0;
+  opacity:1;
+  transition: grid-template-rows .36s cubic-bezier(.22,.9,.3,1), opacity .26s ease;
+}
+.thoughts-inner{
+  min-height:0;
+  overflow:hidden;
+  padding:2px 13px 12px;
+  border-top:1px solid var(--hairline);
+}
+.thoughts-panel[data-open="false"] .thoughts-body{
+  display:grid;
+  grid-template-rows:0fr;
+  opacity:0;
+  pointer-events:none;
+}
+.thoughts-panel .thoughts-body .thoughts-line{ transition: opacity .2s ease; }
+.thoughts-more[open] .thoughts-raw{ animation: silk-details-in .32s cubic-bezier(.22,.9,.3,1) both; }
+@keyframes silk-details-in{
+  from{ opacity:0; transform: translateY(-6px); }
+  to{ opacity:1; transform:none; }
+}
+.thoughts-panel:has(.thought-step.is-active) .thoughts-tab-mark span{ animation: thought-mark 1.6s ease-in-out infinite; }
+.thoughts-panel:has(.thought-step.is-active) .thoughts-tab{ background: linear-gradient(100deg, transparent 20%, var(--fill-1) 40%, transparent 60%); background-size: 220% 100%; animation: silk-sheen 2.4s linear infinite; }
+@keyframes silk-sheen{
+  from{ background-position: 140% 0; }
+  to{ background-position: -80% 0; }
+}
+.thoughts-tab:active{ transform: scale(.995); }
+.thoughts-chevron{ transition: transform .3s var(--spring-soft); }
+.thoughts-panel[data-open="false"] .thoughts-chevron{ transform: rotate(-90deg); }
+.thoughts-tab-badge{ animation: silk-badge-pulse 2.2s ease-in-out infinite; }
+@keyframes silk-badge-pulse{
+  0%,100%{ box-shadow: 0 0 0 0 rgba(255,255,255,.28); }
+  50%{ box-shadow: 0 0 0 4px rgba(255,255,255,0); }
+}
+
+/* ---------- 3. Индикатор «что делает модель» ---------- */
+.thinking-dots span{
+  animation: silk-dot-wave 1.25s ease-in-out infinite;
+}
+.thinking-dots span:nth-child(2){ animation-delay:.16s; }
+.thinking-dots span:nth-child(3){ animation-delay:.32s; }
+@keyframes silk-dot-wave{
+  0%, 60%, 100%{ transform: translateY(0) scale(1); opacity:.45; }
+  30%{ transform: translateY(-4px) scale(1.25); opacity:1; }
+}
+.thinking-shimmer span{ animation: silk-bar-breathe 2.4s ease-in-out infinite; }
+.thinking-shimmer span:nth-child(2){ animation-delay:.3s; }
+.thinking-shimmer span:nth-child(3){ animation-delay:.6s; }
+@keyframes silk-bar-breathe{
+  0%, 100%{ opacity:.65; }
+  50%{ opacity:1; }
+}
+.thinking-text.is-swap{ animation: silk-phrase-in .32s cubic-bezier(.22,.9,.3,1) both; }
+@keyframes silk-phrase-in{
+  from{ opacity:0; transform: translateY(6px); filter: blur(2px); }
+  to{ opacity:1; transform:none; filter: blur(0); }
+}
+#typingRow .msg-body{
+  background: linear-gradient(120deg, transparent 0%, var(--fill-1) 50%, transparent 100%) !important;
+  background-size: 220% 100% !important;
+  border-radius: 14px !important;
+  padding: 8px 10px !important;
+  animation: silk-typing-sheen 3.2s ease-in-out infinite;
+}
+@keyframes silk-typing-sheen{
+  0%{ background-position: 120% 0; }
+  100%{ background-position: -120% 0; }
+}
+
+/* ---------- 4. Пустой чат: логотип «дышит» ---------- */
+.empty-logo{
+  animation: silk-logo-float 7s ease-in-out infinite;
+}
+@keyframes silk-logo-float{
+  0%, 100%{ transform: translateY(0) rotate(0deg); box-shadow: 0 0 0 1px var(--hairline), 0 30px 80px -30px rgba(0,0,0,.9), 0 0 50px -18px var(--white-glow); }
+  50%{ transform: translateY(-6px) rotate(-1.2deg); box-shadow: 0 0 0 1px var(--hairline-strong), 0 38px 90px -30px rgba(0,0,0,.95), 0 0 72px -14px var(--white-glow); }
+}
+.empty-state h1{ animation: silk-rise .6s cubic-bezier(.22,.9,.3,1) both; }
+.empty-state p{ animation: silk-rise .6s .08s cubic-bezier(.22,.9,.3,1) both; }
+.empty-state .templates{ animation: silk-rise .6s .16s cubic-bezier(.22,.9,.3,1) both; }
+@keyframes silk-rise{
+  from{ opacity:0; transform: translateY(10px); }
+  to{ opacity:1; transform:none; }
+}
+
+/* ---------- 5. Кнопки и переключатели ---------- */
+.new-chat-btn{ position:relative; overflow:hidden; }
+.new-chat-btn::after{
+  content:""; position:absolute; inset:0; pointer-events:none;
+  background: linear-gradient(105deg, transparent 35%, rgba(255,255,255,.55) 50%, transparent 65%);
+  transform: translateX(-120%);
+  transition: transform .65s cubic-bezier(.22,.9,.3,1);
+  mix-blend-mode: soft-light;
+}
+body.light .new-chat-btn::after{ background: linear-gradient(105deg, transparent 35%, rgba(255,255,255,.35) 50%, transparent 65%); }
+.new-chat-btn:hover::after{ transform: translateX(120%); }
+
+.pill-toggle[aria-pressed="true"]{ animation: silk-toggle-pop .36s var(--spring) both; }
+@keyframes silk-toggle-pop{
+  0%{ transform: scale(.94); }
+  55%{ transform: scale(1.045); }
+  100%{ transform: scale(1); }
+}
+.pill-pro[aria-pressed="true"] svg{ animation: silk-star-spin .55s var(--spring) both; }
+@keyframes silk-star-spin{
+  from{ transform: rotate(-70deg) scale(.7); }
+  to{ transform: rotate(0deg) scale(1); }
+}
+
+.send-btn svg{ transition: transform .3s var(--spring); }
+.send-btn:not(:disabled):hover svg{ transform: translateX(3px); }
+.send-btn:not(:disabled):active svg{ transform: translateX(1px) scale(.92); }
+.send-btn:not(:disabled){ animation: silk-send-breathe 2.8s ease-in-out infinite; }
+@keyframes silk-send-breathe{
+  0%, 100%{ box-shadow: 0 8px 22px -10px var(--white-glow); }
+  50%{ box-shadow: 0 10px 30px -8px var(--white-glow), 0 0 0 4px var(--fill-1); }
+}
+
+.model-pill svg{ transition: transform .32s var(--spring); }
+.model-pill:hover svg{ transform: rotate(18deg); }
+.model-pill[aria-expanded="true"] svg{ transform: rotate(180deg); }
+.model-pill-dot{ transition: transform .35s var(--spring), box-shadow .3s ease; }
+.model-pill:hover .model-pill-dot{ transform: scale(1.25); }
+
+.icon-btn svg{ transition: transform .32s var(--spring); }
+.icon-btn:hover svg{ transform: scale(1.08); }
+
+.tpl-chip{ transition: transform .25s var(--spring-soft), color .15s ease, border-color .15s ease, background .15s ease; }
+.tpl-chip:hover{ transform: translateY(-1px); }
+.tpl-chip:active{ transform: scale(.96); }
+
+.brand-mark{ transition: transform .5s var(--spring), box-shadow .3s ease; }
+.brand:hover .brand-mark{ transform: rotate(-8deg) scale(1.06); }
+
+/* ---------- 6. Список чатов ---------- */
+@media (hover: hover){
+  .chat-item{ transition: transform .28s var(--spring-soft), background-color .2s ease, color .2s ease, border-color .2s ease; }
+  .chat-item:hover{ transform: translateX(2px); }
+  .chat-item.active{ transform: none; }
+  .msg-actions{ opacity:.72; transition: opacity .22s ease; }
+  .msg:hover .msg-actions,
+  .msg:focus-within .msg-actions{ opacity:1; }
+}
+.msg-action:active{ transform: scale(.9); }
+.msg-version-arrow:hover:not(:disabled){ transform: scale(1.12); }
+
+/* ---------- 7. Модели, настройки, модалки ---------- */
+.model-option.active .model-orb{ animation: silk-orb-pulse 2.2s ease-in-out infinite; }
+@keyframes silk-orb-pulse{
+  0%, 100%{ box-shadow: 0 0 0 0 rgba(255,255,255,.3), 0 0 10px rgba(255,255,255,.4); }
+  50%{ box-shadow: 0 0 0 5px rgba(255,255,255,0), 0 0 16px rgba(255,255,255,.7); }
+}
+body.light .model-option.active .model-orb{ animation:none; }
+
+.model-sheet{ transition: opacity .26s ease, transform .42s var(--spring-soft), visibility .42s; }
+.model-scrim{ transition: opacity .28s ease; }
+
+.switch-knob{ transition: transform .32s var(--spring), background-color .2s ease; }
+.switch{ transition: background-color .22s ease, border-color .22s ease, box-shadow .22s ease; }
+.switch[aria-checked="true"]{ box-shadow: 0 0 0 3px var(--fill-1); }
+
+.settings-section{ transition: border-color .25s ease, background-color .25s ease, transform .3s var(--spring-soft); }
+@media (hover: hover){
+  .settings-section:hover{ border-color: var(--hairline-strong); }
+  .wawid-card{ transition: transform .35s var(--spring-soft), border-color .25s ease; }
+  .wawid-card:hover{ transform: translateY(-1px); border-color: var(--hairline-strong); }
+}
+
+/* ---------- 8. Скролл-подсказка новых сообщений ---------- */
+.msg.streaming .stream-caret{ box-shadow: 0 0 10px var(--white-glow); }
+
+/* ---------- 9. Reduce motion ---------- */
+@media (prefers-reduced-motion: reduce){
+  .msg.model, .msg.user, .empty-logo, .empty-state h1, .empty-state p, .empty-state .templates,
+  #typingRow .msg-body, .pill-toggle[aria-pressed="true"], .pill-pro[aria-pressed="true"] svg,
+  .send-btn:not(:disabled), .thoughts-panel:has(.thought-step.is-active) .thoughts-tab,
+  .thoughts-panel:has(.thought-step.is-active) .thoughts-tab-mark span, .thoughts-tab-badge,
+  .thinking-dots span, .thinking-shimmer span, .model-option.active .model-orb,
+  .thinking-text.is-swap, .thoughts-more[open] .thoughts-raw{
+    animation:none !important;
+  }
+  .thoughts-body{ transition:none; }
+  .new-chat-btn::after{ display:none; }
+}
