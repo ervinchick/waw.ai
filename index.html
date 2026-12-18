@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
-<meta name="theme-color" content="#0E0B19" media="(prefers-color-scheme: dark)">
+<meta name="theme-color" content="#050506" media="(prefers-color-scheme: dark)">
 <meta name="theme-color" content="#FFFFFF" media="(prefers-color-scheme: light)">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
@@ -20,13 +20,14 @@
 <!-- шрифты не блокируют отрисовку: грузим как print и переключаем на all -->
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Sora:wght@500;600&family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400&display=swap" media="print" onload="this.media='all'">
 <noscript><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Sora:wght@500;600&family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400&display=swap"></noscript>
-<link rel="stylesheet" href="styles.css?v=20261114">
-<link rel="stylesheet" href="glass.css?v=20261114">
-<link rel="stylesheet" href="auth.css?v=20261114">
-<link rel="stylesheet" href="editor.css?v=20261114">
-<link rel="stylesheet" href="extras.css?v=20261114">
-<link rel="stylesheet" href="motion.css?v=20261114">
-<link rel="stylesheet" href="wawid.css?v=20261114">
+<link rel="stylesheet" href="styles.css?v=20261218">
+<link rel="stylesheet" href="glass.css?v=20261218">
+<link rel="stylesheet" href="auth.css?v=20261218">
+<link rel="stylesheet" href="editor.css?v=20261218">
+<link rel="stylesheet" href="extras.css?v=20261218">
+<link rel="stylesheet" href="motion.css?v=20261218">
+<link rel="stylesheet" href="wawid.css?v=20261218">
+<link rel="stylesheet" href="onyx.css?v=20261218">
 </head>
 <body>
 
@@ -148,7 +149,7 @@
         </div>
 
         <h1 id="emptyGreeting">не хочешь поговорить?</h1>
-        <p>Напиши сообщение или прикрепи картинку. Модель можно выбрать сверху, а «рассуждения» покажут короткое обоснование перед ответом.</p>
+        <p>Напиши сообщение или прикрепи картинку. Модель можно выбрать сверху, «рассуждения» покажут ход мыслей, а профессиональный режим заставит её думать глубже.</p>
       </div>
       <div class="messages" id="messages"></div>
     </section>
@@ -168,6 +169,11 @@
           <button class="pill-toggle" id="reasoningToggle" aria-pressed="false" title="Показывать краткое рассуждение перед ответом">
             <svg viewBox="0 0 24 24"><path d="M12 2a7 7 0 00-4 12.7V17a2 2 0 002 2h4a2 2 0 002-2v-2.3A7 7 0 0012 2z"/><path d="M9.5 21h5"/></svg>
             <span>Рассуждения</span>
+          </button>
+
+          <button class="pill-toggle pill-pro" id="proToggle" aria-pressed="false" title="Профессиональный режим: модель думает дольше и показывает шаги размышлений">
+            <svg viewBox="0 0 24 24"><path d="M12 3l2.2 5.6L20 11l-5.8 2.4L12 19l-2.2-5.6L4 11l5.8-2.4L12 3z"/><path d="M19 3v3M17.5 4.5h3"/></svg>
+            <span>Профи</span>
           </button>
 
           <button class="pill-toggle" id="roleplayToggle" aria-pressed="false" title="Более живой, образный стиль ответов">
@@ -323,6 +329,14 @@
 
         <label class="field row">
           <span>
+            <span class="field-label">Профессиональный режим по умолчанию</span>
+            <span class="field-hint">Модель думает дольше и показывает шаги размышлений в блоке «Мысли»</span>
+          </span>
+          <button class="switch" id="proDefaultSwitch" role="switch" aria-checked="false"><span class="switch-knob"></span></button>
+        </label>
+
+        <label class="field row">
+          <span>
             <span class="field-label">Roleplay по умолчанию</span>
             <span class="field-hint">Более живой, образный стиль ответов</span>
           </span>
@@ -360,11 +374,11 @@
 <script defer src="https://cdnjs.cloudflare.com/ajax/libs/marked/12.0.2/marked.min.js"></script>
 <script defer src="https://cdnjs.cloudflare.com/ajax/libs/dompurify/3.1.5/purify.min.js"></script>
 <script defer src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.111.0"></script>
-<script defer src="cloud.js?v=20261114"></script>
-<script defer src="icons.js?v=20261114"></script>
-<script defer src="editor.js?v=20261114"></script>
-<script defer src="wawid.js?v=20261114"></script>
-<script defer src="script.js?v=20261114"></script>
-<script defer src="extras.js?v=20261114"></script>
+<script defer src="cloud.js?v=20261218"></script>
+<script defer src="icons.js?v=20261218"></script>
+<script defer src="editor.js?v=20261218"></script>
+<script defer src="wawid.js?v=20261218"></script>
+<script defer src="script.js?v=20261218"></script>
+<script defer src="extras.js?v=20261218"></script>
 </body>
 </html>
