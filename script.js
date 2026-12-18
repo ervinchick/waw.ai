@@ -1304,13 +1304,18 @@
     } catch (err) {
       console.error("WAW: reply failed", err);
       const isAbort = err && err.name === "AbortError";
-      const partial = err && err.partial ? err.partial : "";
+      const partial = err && err.partial ? err.partial : null;
+      const pRes = partial ? splitReasoning(partial, false) : { answer: "", reasoning: undefined };
+      const hasPartial = !!(pRes.answer || pRes.reasoning);
 
       if (isAbort) {
-        const has = !!partial.trim();
-        finalize(has ? partial : "(остановлено)", !has, has);
-      } else if (partial.trim()) {
-        finalize(partial + "\n\n_…ответ оборвался_", false, false);
+        finalize(hasPartial ? partial : "(остановлено)", !hasPartial, hasPartial);
+      } else if (hasPartial) {
+        finalize(
+          { text: pRes.answer + "\n\n_…ответ оборвался_", reasoning: pRes.reasoning },
+          false,
+          false
+        );
       } else {
         finalize(
           "не удалось получить ответ (" +
@@ -1411,7 +1416,11 @@
     }
 
     let acc = "";
+    let reason = "";
     let finished = false;
+
+    const snapshot = () => ({ text: acc, reasoning: reason || undefined });
+    const emit = () => { if (onUpdate) onUpdate(snapshot()); };
 
     const handleLine = (line) => {
       line = line.trim();
@@ -1420,9 +1429,13 @@
       try { ev = JSON.parse(line); } catch (e) { return; }
       if (ev.error) throw new Error(ev.error);
       if (typeof ev.s === "string") updateThinkingPhrase(ev.s);
+      if (typeof ev.r === "string") {
+        reason += ev.r;
+        emit();
+      }
       if (typeof ev.t === "string") {
         acc += ev.t;
-        if (onUpdate) onUpdate(acc);
+        emit();
       }
       if (ev.done) finished = true;
     };
@@ -1453,13 +1466,13 @@
 
       if (!finished) throw new Error("соединение оборвалось");
     } catch (err) {
-      err.partial = acc;
+      err.partial = snapshot();
       throw err;
     } finally {
       currentAbortController = null;
     }
 
-    return acc;
+    return snapshot();
   }
 
   /* ===== REASONING SPLIT ===== */
@@ -1474,6 +1487,12 @@
   }
 
   function splitReasoning(raw, live) {
+    if (raw && typeof raw === "object") {
+      return {
+        answer: (raw.text || "").trim(),
+        reasoning: reasoningOn && raw.reasoning ? String(raw.reasoning).trim() : undefined,
+      };
+    }
     if (!reasoningOn) return { answer: raw.trim(), reasoning: undefined };
     const head = raw.match(REASON_HEAD_RE);
     if (!head) {
