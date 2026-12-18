@@ -649,8 +649,10 @@
         '<svg class="thoughts-chevron" viewBox="0 0 24 24"><path d="M6 9l6 6 6-6"/></svg>' +
       "</button>" +
       '<div class="thoughts-body">' +
-        '<div class="thoughts-line" role="list"></div>' +
-        '<details class="thoughts-more"><summary>Подробнее</summary><div class="thoughts-raw"></div></details>' +
+        '<div class="thoughts-inner">' +
+          '<div class="thoughts-line" role="list"></div>' +
+          '<details class="thoughts-more"><summary>Подробнее</summary><div class="thoughts-raw"></div></details>' +
+        "</div>" +
       "</div>";
     const tab = panel.querySelector(".thoughts-tab");
     tab.addEventListener("click", () => {
