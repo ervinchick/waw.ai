@@ -74,6 +74,7 @@
         theme: "dark",
         reasoningDefault: false,
         roleplayDefault: false,
+        proDefault: false,
         model: DEFAULT_MODEL,
         streamingEnabled: true,
       },
@@ -102,12 +103,16 @@
 
   let reasoningOn = state.settings.reasoningDefault;
   let roleplayOn = state.settings.roleplayDefault;
+  let proOn = !!state.settings.proDefault;
   let isGenerating = false;
   let typingChatId = null;
   let pendingImage = null;
   let cloudUser = null;
   let bootstrapId = null;
   let currentThinkingEl = null;
+  let pendingThinkingPhrase = "";
+  let thinkingRotateTimer = 0;
+  let thinkingRotateIdx = 0;
   let currentAbortController = null;
   const chatQueues = new WeakMap();
   const loadingChats = new WeakMap();
@@ -168,6 +173,7 @@
   const deleteChatBtn = $("deleteChatBtn");
 
   const reasoningToggle = $("reasoningToggle");
+  const proToggle = $("proToggle");
   const roleplayToggle = $("roleplayToggle");
 
   const attachBtn = $("attachBtn");
@@ -197,6 +203,7 @@
 
   const streamingSwitch = $("streamingSwitch");
   const reasoningDefaultSwitch = $("reasoningDefaultSwitch");
+  const proDefaultSwitch = $("proDefaultSwitch");
   const roleplayDefaultSwitch = $("roleplayDefaultSwitch");
 
   const wipeDataBtn = $("wipeDataBtn");
@@ -546,7 +553,7 @@
   /* ===== VARIANTS ===== */
   function ensureVariants(m) {
     if (!Array.isArray(m.variants) || m.variants.length === 0) {
-      m.variants = [{ text: m.text, reasoning: m.reasoning }];
+      m.variants = [{ text: m.text, reasoning: m.reasoning, pro: m.pro }];
       m.vIndex = 0;
     }
     if (typeof m.vIndex !== "number") m.vIndex = m.variants.length - 1;
@@ -558,12 +565,102 @@
     m.vIndex = i;
     m.text = m.variants[i].text;
     m.reasoning = m.variants[i].reasoning;
+    m.pro = m.variants[i].pro;
   }
 
   /* ===== MESSAGE SHELL ===== */
   // анимируем появление только новых сообщений, а не всей ленты при каждой перерисовке
   const seenMessageIds = new Set();
   let lastRenderedChatId = null;
+
+  /* ===== «МЫСЛИ»: вкладка с шагами над ответом ===== */
+  function escapeThoughtHtml(value) {
+    return String(value).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+  }
+
+  function pluralSteps(n) {
+    const m10 = n % 10, m100 = n % 100;
+    if (m10 === 1 && m100 !== 11) return "шаг";
+    if (m10 >= 2 && m10 <= 4 && (m100 < 12 || m100 > 14)) return "шага";
+    return "шагов";
+  }
+
+  function reasoningToSteps(reasoning) {
+    const text = String(reasoning || "");
+    if (!text.trim()) return [];
+    const chunks = text
+      .split(/\n+/)
+      .flatMap((line) => line.split(/(?<=[.!?…])\s+/))
+      .map((x) => x.replace(/^[\s>*_#\-–—•\d.)]+/, "").replace(/[*_`#]/g, "").replace(/\s+/g, " ").trim())
+      .filter((x) => x.length >= 3);
+    const steps = [];
+    for (let c of chunks) {
+      c = c.replace(/[.!?…:;,]+$/, "").trim();
+      if (!c) continue;
+      const limit = 58;
+      if (c.length > limit) {
+        const cut = c.slice(0, limit);
+        const sp = cut.lastIndexOf(" ");
+        c = (sp > 24 ? cut.slice(0, sp) : cut).replace(/[,;:\-–—]+$/, "").trim() + "…";
+      }
+      if (c) steps.push(c);
+      if (steps.length >= 9) break;
+    }
+    return steps;
+  }
+
+  function syncThoughtsPanel(panel, reasoning, live, pro) {
+    if (pro) panel.classList.add("is-pro");
+    const text = String(reasoning || "");
+    const steps = reasoningToSteps(text);
+    const line = panel.querySelector(".thoughts-line");
+    const meta = panel.querySelector(".thoughts-tab-meta");
+    const raw = panel.querySelector(".thoughts-raw");
+    if (meta) meta.textContent = steps.length ? steps.length + " " + pluralSteps(steps.length) : "…";
+    if (line) {
+      if (!steps.length) {
+        line.innerHTML =
+          '<span class="thought-step is-active" role="listitem"><span class="thought-dot" aria-hidden="true"></span>' +
+          '<span class="thought-label">' + (live ? "обдумываю…" : "нет заметок") + "</span></span>";
+      } else {
+        line.innerHTML = steps.map((step, i) => {
+          const active = live && i === steps.length - 1;
+          return (
+            '<span class="thought-step' + (active ? " is-active" : "") + '" role="listitem">' +
+            '<span class="thought-dot" aria-hidden="true"></span>' +
+            '<span class="thought-label">' + escapeThoughtHtml(step) + "</span></span>"
+          );
+        }).join("");
+      }
+    }
+    if (raw && raw.textContent !== text.trim()) raw.textContent = text.trim();
+  }
+
+  function createThoughtsPanel(reasoning, live, pro) {
+    const panel = document.createElement("div");
+    panel.className = "thoughts-panel" + (pro ? " is-pro" : "");
+    panel.dataset.open = "true";
+    panel.innerHTML =
+      '<button type="button" class="thoughts-tab" aria-expanded="true">' +
+        '<span class="thoughts-tab-mark" aria-hidden="true"><span></span><span></span><span></span></span>' +
+        '<span class="thoughts-tab-label">Мысли</span>' +
+        (pro ? '<span class="thoughts-tab-badge">PRO</span>' : "") +
+        '<span class="thoughts-tab-meta"></span>' +
+        '<svg class="thoughts-chevron" viewBox="0 0 24 24"><path d="M6 9l6 6 6-6"/></svg>' +
+      "</button>" +
+      '<div class="thoughts-body">' +
+        '<div class="thoughts-line" role="list"></div>' +
+        '<details class="thoughts-more"><summary>Все рассуждения</summary><div class="thoughts-raw"></div></details>' +
+      "</div>";
+    const tab = panel.querySelector(".thoughts-tab");
+    tab.addEventListener("click", () => {
+      const isOpen = panel.dataset.open !== "false";
+      panel.dataset.open = isOpen ? "false" : "true";
+      tab.setAttribute("aria-expanded", isOpen ? "false" : "true");
+    });
+    syncThoughtsPanel(panel, reasoning, !!live, !!pro);
+    return panel;
+  }
 
   function buildMessageShell(m) {
     const wrap = document.createElement("div");
@@ -585,15 +682,13 @@
       body.appendChild(img);
     }
 
-    if (m.reasoning) {
-      const reasoning = document.createElement("div");
-      reasoning.className = "reasoning-block";
-      reasoning.textContent = m.reasoning;
-      body.appendChild(reasoning);
-    }
-
     const textEl = document.createElement("div");
     textEl.className = "msg-text";
+
+    if (m.reasoning) {
+      body.appendChild(createThoughtsPanel(m.reasoning, false, !!m.pro));
+    }
+
     body.appendChild(textEl);
 
     wrap.appendChild(body);
@@ -712,16 +807,27 @@
     const textEl = body.querySelector(".msg-text");
     if (!textEl) return;
 
-    let reasoning = body.querySelector(".reasoning-block");
+    let panel = body.querySelector(".thoughts-panel");
     if (message.reasoning) {
-      if (!reasoning) {
-        reasoning = document.createElement("div");
-        reasoning.className = "reasoning-block";
-        body.insertBefore(reasoning, textEl);
+      const wasOpen = panel ? panel.dataset.open !== "false" : true;
+      const pro = !!message.pro;
+      if (panel && panel.classList.contains("is-pro") !== pro) {
+        panel.remove();
+        panel = null;
       }
-      reasoning.textContent = message.reasoning;
-    } else if (reasoning) {
-      reasoning.remove();
+      if (!panel) {
+        panel = createThoughtsPanel(message.reasoning, !!withCaret, pro);
+        if (!wasOpen) {
+          panel.dataset.open = "false";
+          const tab = panel.querySelector(".thoughts-tab");
+          if (tab) tab.setAttribute("aria-expanded", "false");
+        }
+        body.insertBefore(panel, textEl);
+      } else {
+        syncThoughtsPanel(panel, message.reasoning, !!withCaret, pro);
+      }
+    } else if (panel) {
+      panel.remove();
     }
 
     renderMarkdown(textEl, message.text || "", !!withCaret);
@@ -805,6 +911,7 @@
 
       isGenerating = true;
       typingChatId = chat.id;
+      pendingThinkingPhrase = "";
       updateSendBtnState();
       renderMessages();
 
@@ -813,6 +920,7 @@
         role: "model",
         text: "",
         model: state.settings.model,
+        pro: proOn,
         createdAt: nextTs(),
       };
 
@@ -829,7 +937,7 @@
           messagesEl.appendChild(shell.wrap);
         }
         const stick = isNearBottom();
-        renderVariantInPlace({ text: live.answer, reasoning: live.reasoning }, shell.body, true);
+        renderVariantInPlace({ text: live.answer, reasoning: live.reasoning, pro: live.pro }, shell.body, true);
         if (stick) threadEl.scrollTop = threadEl.scrollHeight;
       });
 
@@ -839,6 +947,7 @@
         const res = splitReasoning(raw, false);
         modelMsg.text = res.answer;
         modelMsg.reasoning = res.reasoning;
+        modelMsg.pro = res.pro;
         ensureVariants(modelMsg);
         chat.messages.push(modelMsg);
         save();
@@ -887,7 +996,7 @@
       if (!wrap.isConnected) return;
       const live = splitReasoning(raw, true);
       const stick = isNearBottom();
-      renderVariantInPlace({ text: live.answer, reasoning: live.reasoning }, body, true);
+      renderVariantInPlace({ text: live.answer, reasoning: live.reasoning, pro: live.pro }, body, true);
       if (stick) threadEl.scrollTop = threadEl.scrollHeight;
     });
 
@@ -895,7 +1004,7 @@
       const raw = await requestReply(chat.messages.slice(0, index), null, painter.push);
       painter.stop();
       const result = splitReasoning(raw, false);
-      const variant = { text: result.answer, reasoning: result.reasoning };
+      const variant = { text: result.answer, reasoning: result.reasoning, pro: result.pro };
 
       if (originalMessage.error) {
         originalMessage.error = false;
@@ -1029,15 +1138,67 @@
     };
   }
 
+  const PRO_THINKING_ROTATION = [
+    "включаю профессиональный режим…",
+    "разбиваю задачу на шаги…",
+    "продумываю структуру…",
+    "проверяю детали…",
+    "формулирую ответ…",
+  ];
+  const IDLE_THINKING_ROTATION = [
+    "собираю мысли…",
+    "обдумываю…",
+    "подбираю слова…",
+    "проверяю детали…",
+    "формулирую ответ…",
+  ];
+
+  function defaultThinkingPhrase() {
+    if (proOn) return "включаю профессиональный режим…";
+    if (reasoningOn) return "обдумываю ответ…";
+    return "собираю мысли…";
+  }
+
+  function stopThinkingRotation() {
+    if (thinkingRotateTimer) { clearInterval(thinkingRotateTimer); thinkingRotateTimer = 0; }
+  }
+
+  function startThinkingRotation() {
+    stopThinkingRotation();
+    const list = proOn ? PRO_THINKING_ROTATION : IDLE_THINKING_ROTATION;
+    thinkingRotateIdx = 0;
+    thinkingRotateTimer = setInterval(() => {
+      if (!currentThinkingEl) return;
+      const specific = pendingThinkingPhrase &&
+        pendingThinkingPhrase !== "думаю…" &&
+        !PRO_THINKING_ROTATION.includes(pendingThinkingPhrase) &&
+        !IDLE_THINKING_ROTATION.includes(pendingThinkingPhrase);
+      if (specific) return;
+      thinkingRotateIdx = (thinkingRotateIdx + 1) % list.length;
+      updateThinkingPhrase(list[thinkingRotateIdx]);
+    }, 2600);
+  }
+
   function updateThinkingPhrase(phrase) {
+    if (typeof phrase !== "string") return;
+    const next = phrase.trim();
+    if (!next) return;
+    pendingThinkingPhrase = next;
     if (!currentThinkingEl) return;
     const t = currentThinkingEl.querySelector(".thinking-text");
-    if (t) t.textContent = phrase;
+    if (t && t.textContent !== next) {
+      t.textContent = next;
+      t.classList.remove("is-swap");
+      void t.offsetWidth;
+      t.classList.add("is-swap");
+    }
   }
 
   function showTyping() {
     if ($("typingRow")) {
       currentThinkingEl = $("typingRow");
+      updateThinkingPhrase(pendingThinkingPhrase || defaultThinkingPhrase());
+      startThinkingRotation();
       return;
     }
     brandDot.classList.add("thinking");
@@ -1048,7 +1209,7 @@
     wrap.innerHTML =
       '<div class="msg-body">' +
         '<div class="thinking">' +
-          '<span class="thinking-text">думаю…</span>' +
+          '<span class="thinking-text">' + escapeThoughtHtml(pendingThinkingPhrase || defaultThinkingPhrase()) + '</span>' +
           '<span class="thinking-dots"><span></span><span></span><span></span></span>' +
         '</div>' +
         '<div class="thinking-shimmer" aria-hidden="true"><span></span><span></span><span></span></div>' +
@@ -1070,9 +1231,12 @@
     }
 
     scrollThreadToBottom();
+    startThinkingRotation();
   }
 
   function hideTyping() {
+    stopThinkingRotation();
+    pendingThinkingPhrase = "";
     brandDot.classList.remove("thinking");
     const row = $("typingRow");
     if (row) row.remove();
@@ -1238,6 +1402,7 @@
 
     isGenerating = true;
     typingChatId = chat.id;
+    pendingThinkingPhrase = "";
     renderMessages();
 
     messageInput.value = "";
@@ -1252,6 +1417,7 @@
       role: "model",
       text: "",
       model: state.settings.model,
+      pro: proOn,
       createdAt: nextTs(),
     };
     let shell = null;
@@ -1267,7 +1433,7 @@
         messagesEl.appendChild(shell.wrap);
       }
       const stick = isNearBottom();
-      renderVariantInPlace({ text: live.answer, reasoning: live.reasoning }, shell.body, true);
+      renderVariantInPlace({ text: live.answer, reasoning: live.reasoning, pro: live.pro }, shell.body, true);
       if (stick) threadEl.scrollTop = threadEl.scrollHeight;
     });
 
@@ -1277,6 +1443,7 @@
       const res = isError ? { answer: raw, reasoning: undefined } : splitReasoning(raw, false);
       msg.text = res.answer;
       msg.reasoning = res.reasoning;
+      if (!isError) msg.pro = res.pro;
       if (isError) msg.error = true;
       if (interrupted) msg.interrupted = true;
       ensureVariants(msg);
@@ -1312,7 +1479,7 @@
         finalize(hasPartial ? partial : "(остановлено)", !hasPartial, hasPartial);
       } else if (hasPartial) {
         finalize(
-          { text: pRes.answer + "\n\n_…ответ оборвался_", reasoning: pRes.reasoning },
+          { text: pRes.answer + "\n\n_…ответ оборвался_", reasoning: pRes.reasoning, pro: pRes.pro },
           false,
           false
         );
@@ -1374,6 +1541,7 @@
       history: history,
       personalInstruction: state.settings.personalInstruction || "",
       reasoning: reasoningOn,
+      pro: proOn,
       roleplay: roleplayOn,
       model: state.settings.model,
       image: null,
@@ -1419,7 +1587,7 @@
     let reason = "";
     let finished = false;
 
-    const snapshot = () => ({ text: acc, reasoning: reason || undefined });
+    const snapshot = () => ({ text: acc, reasoning: reason || undefined, pro: reasoningOn || proOn });
     const emit = () => { if (onUpdate) onUpdate(snapshot()); };
 
     const handleLine = (line) => {
@@ -1488,27 +1656,30 @@
 
   function splitReasoning(raw, live) {
     if (raw && typeof raw === "object") {
+      const show = reasoningOn || proOn || !!raw.pro;
       return {
         answer: (raw.text || "").trim(),
-        reasoning: reasoningOn && raw.reasoning ? String(raw.reasoning).trim() : undefined,
+        reasoning: show && raw.reasoning ? String(raw.reasoning).trim() : undefined,
+        pro: !!raw.pro,
       };
     }
-    if (!reasoningOn) return { answer: raw.trim(), reasoning: undefined };
+    const wantReasoning = reasoningOn || proOn;
+    if (!wantReasoning) return { answer: raw.trim(), reasoning: undefined, pro: proOn };
     const head = raw.match(REASON_HEAD_RE);
     if (!head) {
-      if (live && couldBeMarker(raw)) return { answer: "", reasoning: undefined };
-      return { answer: raw.trim(), reasoning: undefined };
+      if (live && couldBeMarker(raw)) return { answer: "", reasoning: undefined, pro: proOn };
+      return { answer: raw.trim(), reasoning: undefined, pro: proOn };
     }
     const rest = raw.slice(head[0].length);
     const mark = rest.match(ANSWER_MARK_RE);
     if (!mark) {
-      if (live) return { reasoning: rest.trim(), answer: "" };
-      return { answer: raw.trim(), reasoning: undefined };
+      if (live) return { reasoning: rest.trim(), answer: "", pro: proOn };
+      return { answer: raw.trim(), reasoning: undefined, pro: proOn };
     }
     const reasoning = rest.slice(0, mark.index).trim();
     const answer = rest.slice(mark.index + mark[0].length).trim();
-    if (!answer && !live) return { answer: raw.trim(), reasoning: undefined };
-    return { reasoning: reasoning || undefined, answer: answer };
+    if (!answer && !live) return { answer: raw.trim(), reasoning: undefined, pro: proOn };
+    return { reasoning: reasoning || undefined, answer: answer, pro: proOn };
   }
 
   /* ===== TOGGLES ===== */
@@ -1519,6 +1690,11 @@
   reasoningToggle.addEventListener("click", () => {
     reasoningOn = !reasoningOn;
     setToggle(reasoningToggle, reasoningOn);
+  });
+
+  proToggle.addEventListener("click", () => {
+    proOn = !proOn;
+    setToggle(proToggle, proOn);
   });
 
   roleplayToggle.addEventListener("click", () => {
@@ -1579,6 +1755,7 @@
 
     setSwitch(streamingSwitch, state.settings.streamingEnabled);
     setSwitch(reasoningDefaultSwitch, state.settings.reasoningDefault);
+    setSwitch(proDefaultSwitch, !!state.settings.proDefault);
     setSwitch(roleplayDefaultSwitch, state.settings.roleplayDefault);
 
     accountEmailEl.textContent = cloudUser ? cloudUser.email || "аккаунт" : "";
@@ -1661,6 +1838,13 @@
     setSwitch(reasoningDefaultSwitch, on);
   });
 
+  proDefaultSwitch.addEventListener("click", () => {
+    const on = proDefaultSwitch.getAttribute("aria-checked") !== "true";
+    state.settings.proDefault = on;
+    save();
+    setSwitch(proDefaultSwitch, on);
+  });
+
   roleplayDefaultSwitch.addEventListener("click", () => {
     const on = roleplayDefaultSwitch.getAttribute("aria-checked") !== "true";
     state.settings.roleplayDefault = on;
@@ -1688,10 +1872,12 @@
     state.activeChatId = blank.id;
     reasoningOn = state.settings.reasoningDefault;
     roleplayOn = state.settings.roleplayDefault;
+    proOn = !!state.settings.proDefault;
     clearPendingImage();
     save();
     closeSettings();
     setToggle(reasoningToggle, reasoningOn);
+    setToggle(proToggle, proOn);
     setToggle(roleplayToggle, roleplayOn);
     renderModelUI();
     applyTheme();
@@ -1717,7 +1903,7 @@
     const resolved = resolveTheme();
     document.body.classList.toggle("light", resolved === "light");
     themeSegmented.dataset.active = state.settings.theme;
-    const barColor = resolved === "light" ? "#FFFFFF" : "#0E0B19";
+    const barColor = resolved === "light" ? "#FFFFFF" : "#050506";
     document.querySelectorAll('meta[name="theme-color"]').forEach((m) => m.setAttribute("content", barColor));
     updateLogo();
   }
@@ -1758,7 +1944,9 @@
     try { localStorage.setItem(SETTINGS_KEY, JSON.stringify(state.settings)); } catch (e) {}
     reasoningOn = state.settings.reasoningDefault;
     roleplayOn = state.settings.roleplayDefault;
+    proOn = !!state.settings.proDefault;
     setToggle(reasoningToggle, reasoningOn);
+    setToggle(proToggle, proOn);
     setToggle(roleplayToggle, roleplayOn);
     applyTheme();
     applyProfileToUI();
@@ -2253,6 +2441,7 @@
   applyTheme();
   applyProfileToUI();
   setToggle(reasoningToggle, reasoningOn);
+  setToggle(proToggle, proOn);
   setToggle(roleplayToggle, roleplayOn);
   renderModelUI();
   renderAll();
