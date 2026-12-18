@@ -573,16 +573,16 @@
   const seenMessageIds = new Set();
   let lastRenderedChatId = null;
 
-  /* ===== «МЫСЛИ»: вкладка с шагами над ответом ===== */
+  /* ===== «ХОДЫ»: вкладка с шагами размышлений над ответом ===== */
   function escapeThoughtHtml(value) {
     return String(value).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
   }
 
   function pluralSteps(n) {
     const m10 = n % 10, m100 = n % 100;
-    if (m10 === 1 && m100 !== 11) return "шаг";
-    if (m10 >= 2 && m10 <= 4 && (m100 < 12 || m100 > 14)) return "шага";
-    return "шагов";
+    if (m10 === 1 && m100 !== 11) return "ход";
+    if (m10 >= 2 && m10 <= 4 && (m100 < 12 || m100 > 14)) return "хода";
+    return "ходов";
   }
 
   function reasoningToSteps(reasoning) {
@@ -643,14 +643,14 @@
     panel.innerHTML =
       '<button type="button" class="thoughts-tab" aria-expanded="true">' +
         '<span class="thoughts-tab-mark" aria-hidden="true"><span></span><span></span><span></span></span>' +
-        '<span class="thoughts-tab-label">Мысли</span>' +
+        '<span class="thoughts-tab-label">Ходы</span>' +
         (pro ? '<span class="thoughts-tab-badge">PRO</span>' : "") +
         '<span class="thoughts-tab-meta"></span>' +
         '<svg class="thoughts-chevron" viewBox="0 0 24 24"><path d="M6 9l6 6 6-6"/></svg>' +
       "</button>" +
       '<div class="thoughts-body">' +
         '<div class="thoughts-line" role="list"></div>' +
-        '<details class="thoughts-more"><summary>Все рассуждения</summary><div class="thoughts-raw"></div></details>' +
+        '<details class="thoughts-more"><summary>Подробнее</summary><div class="thoughts-raw"></div></details>' +
       "</div>";
     const tab = panel.querySelector(".thoughts-tab");
     tab.addEventListener("click", () => {
@@ -1481,7 +1481,7 @@
         finalize(
           { text: pRes.answer + "\n\n_…ответ оборвался_", reasoning: pRes.reasoning, pro: pRes.pro },
           false,
-          false
+          true
         );
       } else {
         finalize(
@@ -1537,55 +1537,57 @@
       if (img && img.length <= budget) { history[i].image = img; budget -= img.length; left--; }
     }
 
-    const payload = JSON.stringify({
-      history: history,
-      personalInstruction: state.settings.personalInstruction || "",
-      reasoning: reasoningOn,
-      pro: proOn,
-      roleplay: roleplayOn,
-      model: state.settings.model,
-      image: null,
-      stream: true,
-    });
-
     const abort = new AbortController();
     currentAbortController = abort;
-
-    const post = (token) =>
-      fetch(API_ENDPOINT, {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          Authorization: "Bearer " + token,
-        },
-        body: payload,
-        signal: abort.signal,
-      });
 
     let token = await Cloud.getAccessToken(false);
     if (!token) throw new Error("нужно войти в аккаунт");
 
-    let res = await post(token);
+    const post = (hist, authToken) =>
+      fetch(API_ENDPOINT, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: "Bearer " + authToken,
+        },
+        body: JSON.stringify({
+          history: hist,
+          personalInstruction: state.settings.personalInstruction || "",
+          reasoning: reasoningOn,
+          pro: proOn,
+          roleplay: roleplayOn,
+          model: state.settings.model,
+          image: null,
+          stream: true,
+        }),
+        signal: abort.signal,
+      });
 
-    if (res.status === 401) {
-      token = await Cloud.getAccessToken(true);
-      if (token) res = await post(token);
-    }
-
-    if (res.status === 401) {
-      Cloud.signOut();
-      throw new Error("сессия недействительна — войди заново");
-    }
-
-    if (!res.ok) {
-      let data = null;
-      try { data = await res.json(); } catch (e) {}
-      throw new Error((data && data.error) || `Worker вернул HTTP ${res.status}`);
-    }
+    const postWithAuth = async (hist) => {
+      let res = await post(hist, token);
+      if (res.status === 401) {
+        token = await Cloud.getAccessToken(true);
+        if (token) res = await post(hist, token);
+      }
+      if (res.status === 401) {
+        Cloud.signOut();
+        throw new Error("сессия недействительна — войди заново");
+      }
+      if (!res.ok) {
+        let data = null;
+        try { data = await res.json(); } catch (e) {}
+        throw new Error((data && data.error) || `Worker вернул HTTP ${res.status}`);
+      }
+      return res;
+    };
 
     let acc = "";
     let reason = "";
     let finished = false;
+    let contCount = 0;
+    const MAX_CONTINUATIONS = 3;
+    const CONTINUE_PROMPT =
+      "Продолжи ответ ровно с того места, где ты остановился. Не повторяй уже написанное и не начинай заново.";
 
     const snapshot = () => ({ text: acc, reasoning: reason || undefined, pro: reasoningOn || proOn });
     const emit = () => { if (onUpdate) onUpdate(snapshot()); };
@@ -1608,39 +1610,61 @@
       if (ev.done) finished = true;
     };
 
+    let attemptHistory = history;
+
     try {
-      if (res.body && res.body.getReader) {
-        const reader = res.body.getReader();
-        const decoder = new TextDecoder();
-        let buf = "";
+      while (true) {
+        finished = false;
+        try {
+          const res = await postWithAuth(attemptHistory);
+          if (res.body && res.body.getReader) {
+            const reader = res.body.getReader();
+            const decoder = new TextDecoder();
+            let buf = "";
 
-        while (true) {
-          const { value, done } = await reader.read();
-          if (done) break;
-          buf += decoder.decode(value, { stream: true });
-          let nl;
-          while ((nl = buf.indexOf("\n")) !== -1) {
-            const line = buf.slice(0, nl);
-            buf = buf.slice(nl + 1);
-            handleLine(line);
+            while (true) {
+              const { value, done } = await reader.read();
+              if (done) break;
+              buf += decoder.decode(value, { stream: true });
+              let nl;
+              while ((nl = buf.indexOf("\n")) !== -1) {
+                const line = buf.slice(0, nl);
+                buf = buf.slice(nl + 1);
+                handleLine(line);
+              }
+            }
+
+            buf += decoder.decode();
+            if (buf.trim()) handleLine(buf);
+          } else {
+            (await res.text()).split("\n").forEach(handleLine);
           }
+
+          if (!finished) throw new Error("соединение оборвалось");
+          return snapshot();
+        } catch (err) {
+          if (err && err.name === "AbortError") throw err;
+          const canContinue = contCount < MAX_CONTINUATIONS && acc.trim().length > 0;
+          if (!canContinue) {
+            err.partial = snapshot();
+            throw err;
+          }
+          // Ответ оборвался (лимит длины, обрыв соединения) — просим модель
+          // продолжить ровно с того места, где она остановилась.
+          contCount++;
+          if (reason && !reason.endsWith("\n")) reason += "\n";
+          updateThinkingPhrase("продолжаю ответ…");
+          attemptHistory = [
+            ...history,
+            { role: "assistant", text: acc },
+            { role: "user", text: CONTINUE_PROMPT },
+          ];
+          emit();
         }
-
-        buf += decoder.decode();
-        if (buf.trim()) handleLine(buf);
-      } else {
-        (await res.text()).split("\n").forEach(handleLine);
       }
-
-      if (!finished) throw new Error("соединение оборвалось");
-    } catch (err) {
-      err.partial = snapshot();
-      throw err;
     } finally {
       currentAbortController = null;
     }
-
-    return snapshot();
   }
 
   /* ===== REASONING SPLIT ===== */
